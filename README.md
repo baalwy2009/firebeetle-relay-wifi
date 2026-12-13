@@ -33,19 +33,135 @@
 
 ---
 
-## 1. المكونات
+## 1. المتطلبات
 
-| المكوّن | ملاحظات |
+### 1.1 العتاد (Hardware)
+
+| المكوّن | إلزامي؟ | ملاحظات |
+|---|---|---|
+| FireBeetle ESP32 (DFR0478) | ✅ | اللوحة الرئيسية، منفذ USB للطاقة والبرمجة (CH340) |
+| Gravity Digital 10A Relay (DFR0473) | ✅ | يعمل من 2.8–5.5V وإشارة 3.3V ✅ |
+| كابل Gravity 3 أسلاك (مرفق) | ✅ | أسود = GND، أحمر = VCC، أخضر = إشارة |
+| 3 أسلاك دوبونت (أو كابل FIT0896) | ✅ | للتوصيل برؤوس FireBeetle (انظر 2.1.1) |
+| كابل **USB-data** | ✅ | ليس كابل شحن فقط — لازم للبرمجة والجسر |
+| مصدر USB 5V/1A (أو بطارية LiPo 3.7V) | ✅ | يمكن أن يكون منفذ USB في الكمبيوتر/السيرفر |
+| حمل منخفض الجهد + مصدره | ✅ للتشغيل الفعلي | ≤ 30VDC / 10A / 300W — مثال: شريط LED 12V |
+| 3 أسلاك دوبونت إضافية | اختياري | TX/RX/GND للجسر مع الراوتر — انظر 2.3 |
+| MAX3232 أو مقسم جهد 5V→3.3V | شرطي | فقط إذا كان منفذ الراوتر 5V أو RS-232 — انظر 2.3 |
+| جهاز كمبيوتر / سيرفر | ✅ | Windows أو Ubuntu أو macOS — انظر 1.3 |
+
+> **الحد الأدنى:** لوحة + ريليه + 4 أسلاك + كابل USB-data + حمل 12V.
+> الجسر يحتاج فقط سلكين إضافيين (`TX` و`GND`) من الراوتر.
+
+### 1.2 الحصول على المشروع
+
+```bash
+git clone https://github.com/baalwy2009/firebeetle-relay-wifi.git
+cd firebeetle-relay-wifi
+```
+
+أو من صفحة GitHub: زر **Code → Download ZIP** ثم فك الضغط.
+Git ليس شرطًا لاستخدام المشروع، لكنه أفضل لتحديث الملفات لاحقًا.
+
+### 1.3 البرامج المطلوبة لكل بيئة
+
+| البيئة | رفع الفيرموير | التحكم بالريليه | جسر USB-TTL |
+|---|---|---|---|
+| **Windows 10/11** | Arduino IDE 2.x + حزمة `esp32` + تعريف CH340 | المتصفح، PowerShell (`curl.exe`)، Git Bash، Telnet | PuTTY |
+| **Ubuntu server** (بلا واجهة) | `arduino-cli` + حزمة `esp32` + صلاحية `dialout` | `curl` و`tools/relay.sh` وTelnet | `screen` أو `picocom` |
+| **Ubuntu desktop** | Arduino IDE **أو** `arduino-cli` | المتصفح / `curl` / `relay.sh` | `screen` |
+| **macOS** | Arduino IDE **أو** `arduino-cli` | المتصفح / `curl` | `screen` |
+
+**أوامر التثبيت المختصرة:**
+
+**Windows (مرة واحدة):**
+1. نزّل **Arduino IDE 2.x**: <https://www.arduino.cc/en/software>.
+2. `File → Preferences → Additional boards manager URLs`:
+   `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
+3. `Tools → Board → Boards Manager` → ابحث **esp32** (Espressif Systems) → **Install**.
+4. تعريف CH340: Windows 11 يثبّته غالبًا تلقائيًا. إن لم يظهر `COMx`:
+   <https://www.wch-ic.com/downloads/CH341SER_ZIP.html>
+5. لا حاجة لأي مكتبات إضافية.
+
+**Ubuntu / Debian (سيرفر أو سطح مكتب):**
+
+```bash
+sudo apt update
+sudo apt install -y curl git screen
+
+# arduino-cli (ملف واحد، بلا sudo)
+mkdir -p ~/.local/bin
+curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh \
+  | BINDIR=~/.local/bin sh
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+
+# حزمة ESP32
+arduino-cli config init
+arduino-cli config add board_manager.additional_urls \
+  https://espressif.github.io/arduino-esp32/package_esp32_index.json
+arduino-cli core update-index
+arduino-cli core install esp32:esp32
+
+# صلاحية الوصول لمنفذ USB (مرة واحدة ثم أعد تسجيل الدخول)
+sudo usermod -aG dialout "$USER"
+```
+
+> تعريف CH340 مدمج في نواة Linux؛ لا تحتاج تثبيت تعريف.
+> التفاصيل الكاملة للرفع في **3.2**، وللجسر في **2.3**.
+
+**macOS:**
+
+```bash
+brew install arduino-cli
+arduino-cli core install esp32:esp32      # بعد إضافة رابط الحزمة كما في 3.3
+```
+
+**أدوات اختيارية (Ubuntu):**
+
+```bash
+sudo apt install -y avahi-utils jq       # حل relay.local + تنسيق JSON
+sudo apt install -y picocom              # بديل screen
+```
+
+### 1.4 الشبكة والمتصفح
+
+- شبكة Wi‑Fi **2.4GHz** (ESP32 لا يدعم 5GHz نهائيًا).
+- اسم الشبكة (SSID) وكلمة مرورها.
+- متصفح حديث (Chrome / Edge / Safari / Firefox) لفتح الواجهة العربية.
+- جهاز التحكم على **نفس الشبكة**، أو متصل بشبكة الإعداد `FireBeetle-Relay`.
+- مُستحسن: حجز IP ثابت للوحة من صفحة الراوتر (DHCP reservation).
+- للجسر: منفذ UART في الراوتر (عادة 115200) ووصول إلى أطرافه.
+
+### 1.5 فحص سريع بعد التثبيت
+
+| الفحص | الأمر | النتيجة المتوقعة |
+|---|---|---|
+| Git (اختياري) | `git --version` | `git version 2.x` |
+| arduino-cli | `arduino-cli version` | `arduino-cli  Version: ...` |
+| حزمة ESP32 | `arduino-cli core list` | `esp32:esp32  3.x.x` |
+| المنفذ (Linux) | `ls -l /dev/ttyUSB*` | `/dev/ttyUSB0` |
+| المنفذ (Windows) | Device Manager → Ports | `USB-SERIAL CH340 (COMx)` |
+| صلاحية المنفذ | `groups` (Linux) | تحتوي `dialout` |
+| screen | `screen --version` | `Screen version 4.x` |
+| الرفع | `arduino-cli upload -p /dev/ttyUSB0 --fqbn esp32:esp32:firebeetle32 wifi_relay` | `Hash of data verified` / `Done uploading` |
+| الواجهة | `curl -u admin:relay1234 http://<IP>/api/state` | JSON يحتوي `"on":` |
+| الجسر | `screen /dev/ttyUSB0 115200` | مخرجات ESP32، ثم بيانات الراوتر بعد `bridge` |
+
+### 1.6 إصدارات مختبرة
+
+| العنصر | الإصدار / القيمة |
 |---|---|
-| FireBeetle ESP32 (DFR0478) | اللوحة الرئيسية |
-| Gravity Digital 10A Relay (DFR0473) | يعمل من 2.8–5.5V وإشارة 3.3V ✅ |
-| كابل Gravity 3 أسلاك (مرفق) | أسود = GND، أحمر = VCC، أخضر = إشارة |
-| 3 أسلاك دوبونت (أو كابل FIT0896) | للتوصيل برؤوس FireBeetle (انظر 2.1.1) |
-| 3 أسلاك دوبونت إضافية (اختياري) | لربط TX/RX/GND من الراوتر — انظر 2.3 |
-| مصدر USB (أو بطارية LiPo 3.7V) | لتغذية اللوحة |
-| حمل جهد منخفض + مصدره | مثال: شريط LED 12V مع محوّله |
+| حزمة ESP32 Arduino | **3.3.12** (`esp32:esp32:firebeetle32`) |
+| حجم الفيرموير | **1,018,448 بايت (77%)** من 1,310,720 |
+| استهلاك RAM | **49,872 بايت (15%)** |
+| Windows | Windows 11 + Arduino IDE 2.x (رفع ناجح) |
+| Ubuntu/Debian | الأوامر مكتوبة لـ Ubuntu 20.04+/Debian 12+ |
+| جهة USB | 115200 ثابتة (CH340) |
+| جهة الراوتر | 9600 … 921600 (افتراضي 115200) |
 
 ---
+
 
 ## 2. التوصيل
 
@@ -241,23 +357,128 @@ screen /dev/ttyUSB0 115200
 
 ---
 
-## 3. إعداد Arduino IDE
+## 3. التثبيت والرفع حسب البيئة
 
-1. نزّل **Arduino IDE 2.x** من: <https://www.arduino.cc/en/software>
+المشروع **لا يحتاج مكتبات خارجية**: `WiFi`, `WebServer`, `ESPmDNS`, `DNSServer`,
+`Preferences` كلها ضمن حزمة ESP32. تحتاج فقط حزمة اللوحة + كابل USB-data.
+
+> اسم المنفذ يختلف: **`COM3`/`COM4`…** على Windows، و**`/dev/ttyUSB0`** على Linux.
+> أثناء الرفع لا يعمل جسر الراوتر، لأن اللوحة تدخل وضع bootloader — هذا طبيعي.
+
+### 3.1 Windows 10/11 — Arduino IDE (الأسهل)
+
+1. نزّل **Arduino IDE 2.x** من <https://www.arduino.cc/en/software> وثبّته.
 2. `File → Preferences → Additional boards manager URLs` وأضف:
    ```
    https://espressif.github.io/arduino-esp32/package_esp32_index.json
    ```
 3. `Tools → Board → Boards Manager` ابحث عن **esp32** (Espressif Systems) وثبّته.
-4. افتح أحد المشروعين، ثم:
+4. افتح `wifi_relay/wifi_relay.ino`، ثم:
    - `Tools → Board → ESP32 Arduino → FireBeetle-ESP32`
    - `Tools → Port → COMx` (منفذ اللوحة)
    - `Tools → Upload Speed → 921600` (إن فشل الرفع جرّب 460800 ثم 115200)
-5. إذا لم يظهر المنفذ: ثبّت تعريف **CH340** من
+5. اضغط **Upload** (سهم →).
+6. إذا لم يظهر المنفذ: ثبّت تعريف **CH340** من
    <https://www.wch-ic.com/downloads/CH341SER_ZIP.html> (غالبًا Windows 11 يثبّته تلقائيًا).
+7. للتأكد: `Tools → Serial Monitor` على **115200**.
 
-> لا تحتاج أي مكتبات خارجية. كل المكتبات المستخدمة (`WiFi`, `WebServer`,
-> `ESPmDNS`, `DNSServer`, `Preferences`) تأتي مع حزمة ESP32.
+**التحكم بعد الرفع من Windows:** من المتصفح `http://relay.local` أو `http://<IP>`.
+
+```powershell
+# PowerShell — curl.exe مدمج في Windows 10/11
+curl.exe -u admin:relay1234 "http://192.168.1.50/api/state"
+curl.exe -u admin:relay1234 "http://192.168.1.50/api/relay?state=on"
+curl.exe -u admin:relay1234 "http://192.168.1.50/api/relay?state=off"
+```
+
+أو شغّل `tools/relay.sh` من **Git Bash** (يأتي مع Git for Windows):
+
+```bash
+cd "/c/Users/<اسمك>/.../firebeetle-relay-wifi"
+RELAY_HOST=192.168.1.50 ./tools/relay.sh on
+RELAY_HOST=192.168.1.50 ./tools/relay.sh status
+```
+
+بديل آخر: فعّل Telnet من `Optional features` ثم `telnet 192.168.1.50`.
+
+### 3.2 Ubuntu / Debian — سيرفر بلا واجهة (arduino-cli)
+
+هذا هو الخيار المناسب عندما تكون اللوحة موصولة **مباشرة بسيرفر Ubuntu** عبر USB.
+
+**أ) تثبيت الأدوات (مرة واحدة):**
+
+```bash
+# 1) arduino-cli
+mkdir -p ~/.local/bin
+curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh \
+  | BINDIR=~/.local/bin sh
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+arduino-cli version
+
+# 2) حزمة ESP32
+arduino-cli config init
+arduino-cli config add board_manager.additional_urls \
+  https://espressif.github.io/arduino-esp32/package_esp32_index.json
+arduino-cli core update-index
+arduino-cli core install esp32:esp32
+
+# 3) صلاحية منفذ USB (مرة واحدة، ثم أعد تسجيل الدخول)
+sudo usermod -aG dialout "$USER"
+```
+
+**ب) الرفع:**
+
+```bash
+ls -l /dev/ttyUSB*            # عادة /dev/ttyUSB0؛ CH340 مدمج في نواة Linux
+arduino-cli board list        # يتعرف على المنفذ واللوحة
+
+cd firebeetle-relay-wifi
+arduino-cli compile --fqbn esp32:esp32:firebeetle32 wifi_relay
+arduino-cli upload  -p /dev/ttyUSB0 --fqbn esp32:esp32:firebeetle32 wifi_relay
+```
+
+**ج) المتابعة/التجربة:**
+
+```bash
+# مراقبة المنفذ التسلسلي
+arduino-cli monitor -p /dev/ttyUSB0 -c baudrate=115200
+
+# تجربة التوصيل فقط (اختياري)
+arduino-cli upload -p /dev/ttyUSB0 --fqbn esp32:esp32:firebeetle32 relay_test
+```
+
+- إن فشل الرفع: أوقف `ModemManager` و`brltty` (انظر 2.3)، وتأكد من كابل
+  USB-data وليس كابل شحن فقط.
+- إن ظهر `Permission denied`: `dialout` لم يُطبَّق بعد — أعد تسجيل الدخول.
+- التحكم بالريليه من نفس السيرفر: انظر القسم 6 (`curl` و`relay.sh`).
+- قراءة لوج الراوتر: القسم 2.3 (`screen /dev/ttyUSB0 115200`).
+
+### 3.3 macOS
+
+الأسهل هو Arduino IDE كما في 3.1، واسم المنفذ يبدأ بـ `/dev/cu.usbserial-…`.
+أو من الطرفية:
+
+```bash
+brew install arduino-cli
+arduino-cli core install esp32:esp32
+arduino-cli compile --fqbn esp32:esp32:firebeetle32 wifi_relay
+arduino-cli upload  -p /dev/cu.usbserial-XXXX \
+  --fqbn esp32:esp32:firebeetle32 wifi_relay
+```
+
+### 3.4 جدول سريع حسب البيئة
+
+| البيئة | رفع الفيرموير | التحكم بالريليه | جسر USB-TTL |
+|---|---|---|---|
+| Windows 10/11 | Arduino IDE | متصفح / `curl.exe` / Git Bash / Telnet | ممكن عبر PuTTY على نفس الجهاز |
+| Ubuntu server | `arduino-cli` | متصفح / `curl` / `relay.sh` / Telnet | `screen /dev/ttyUSB0 115200` |
+| Ubuntu desktop | Arduino IDE أو `arduino-cli` | متصفح / `curl` / `relay.sh` | متصفح + `screen` |
+| macOS | Arduino IDE أو `arduino-cli` | متصفح / `curl` | `screen` |
+
+> في كل البيئات: جهة USB دائمًا **115200**، والتحكم بالريليه عبر Wi-Fi لا يتأثر
+> بعمل الجسر. بعد أول `bridge` (أو «ربط دائم» من المتصفح) يبدأ الجسر تلقائيًا
+> بعد كل إعادة تشغيل — أوقفه بـ `bridge off` قبل الرفع إن أردت رؤية سجلات ESP32.
 
 ---
 
