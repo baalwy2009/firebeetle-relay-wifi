@@ -1,0 +1,19 @@
+# Arduino / compilation output
+build/
+*.bin
+*.elf
+*.map
+*.hex
+*.d
+
+# Local secrets (if you move passwords out of the sketch)
+secrets.h
+
+# OS noise
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Editors
+.vscode/
+*.swp
